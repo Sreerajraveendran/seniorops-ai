@@ -59,6 +59,10 @@ jobs:
         run: |
           net=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
                   --query 'services[0].networkConfiguration' --output json)
+          if [ "$net" = "null" ] || [ -z "$net" ]; then
+            echo "::error::ECS service $NAME not found. Run terraform apply first (or wait for a running apply to finish), then re-run this workflow."
+            exit 1
+          fi
           task=$(aws ecs run-task --cluster "$NAME" --launch-type FARGATE \
                   --task-definition "${{ steps.td.outputs.arn }}" \
                   --network-configuration "$net" \
