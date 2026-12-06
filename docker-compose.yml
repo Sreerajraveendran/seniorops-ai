@@ -23,7 +23,7 @@ services:
       # local Ollama on the host, if you use it:
       # LLM_PROVIDER: ollama
       # LLM_BASE_URL: http://host.docker.internal:11434/v1
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -52,7 +52,7 @@ services:
       POSTGRES_PASSWORD: seniorops
       POSTGRES_DB: seniorops
     volumes: ["pgdata:/var/lib/postgresql/data"]
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U seniorops -d seniorops"]
       interval: 3s
@@ -62,7 +62,7 @@ services:
   redis:
     image: redis:7.4-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -74,7 +74,7 @@ services:
     image: chrislusf/seaweedfs:4.54
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-master.volumeSizeLimitMB=1024"]
     volumes: ["s3data:/data"]
-    ports: ["9000:8333"]
+    ports: ["127.0.0.1:9000:8333"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8333/healthz >/dev/null 2>&1"]
       interval: 3s
@@ -96,7 +96,7 @@ services:
     image: prom/prometheus:v3.1.0
     volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro",
               "./observability/alerts.yml:/etc/prometheus/alerts.yml:ro"]
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
     profiles: [observability]
 
   grafana:
@@ -105,7 +105,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     volumes: ["./observability/grafana-datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro"]
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     profiles: [observability]
 
 volumes:

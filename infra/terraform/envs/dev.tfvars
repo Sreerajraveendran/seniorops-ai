@@ -6,13 +6,13 @@ region   = "us-east-1"
 vpc_cidr = "10.40.0.0/16"
 
 # --- fill these in ---
-app_domain        = "seniorops-dev.example.com" # hostname users open
-hosted_zone_name  = "example.com"               # existing public Route 53 zone
-google_client_id  = "REPLACE.apps.googleusercontent.com"
-admin_emails      = "" # your Google email
-alert_email       = "" # where alerts go
-github_repository = "your-org/seniorops-ai"
-tf_state_bucket   = "your-org-tfstate"
+create_github_oidc_provider = false              # this AWS account already has it (created by another project)
+app_domain                  = "seniorops.online" # hostname users open
+hosted_zone_name            = "seniorops.online" # Route 53 zone (nameservers set at BigRock)
+google_client_id            = "281697491494-11aoetq6003p09qeohphb8snu2f5p24g.apps.googleusercontent.com"
+# admin_emails and alert_email are private: see infra/terraform/private.auto.tfvars (gitignored)
+github_repository = "Sreerajraveendran/seniorops-ai"
+tf_state_bucket   = "seniorops-tfstate-122458452354"
 # First apply only: the image CD pushed, e.g. <account>.dkr.ecr.us-east-1.amazonaws.com/seniorops-ai:<git-sha>
 image_uri = "REPLACE"
 

@@ -146,7 +146,9 @@ GitHub OIDC roles (no long-lived AWS keys).
 1. **Prerequisites:** an AWS account, a public Route 53 hosted zone for your domain, an S3 bucket for Terraform state
    (put its name in `envs/*.backend.hcl` and `tf_state_bucket`).
 2. **Fill in `infra/terraform/envs/dev.tfvars`:** `app_domain`, `hosted_zone_name`, `google_client_id`,
-   `admin_emails`, `alert_email`, `github_repository`.
+   `github_repository`. Your emails stay out of the public repo: put `admin_emails` and `alert_email` in
+   `infra/terraform/private.auto.tfvars` (gitignored, loaded automatically) and add the same values as the GitHub
+   Actions **secrets** `ADMIN_EMAILS` and `ALERT_EMAIL`. Terraform marks both as sensitive, so plans never print them.
 3. **Create the registry, secret and CI roles first:**
    ```bash
    cd infra/terraform

@@ -134,9 +134,10 @@ variable "google_client_id" {
 }
 
 variable "admin_emails" {
-  description = "Comma-separated Google emails that become admins"
+  description = "Comma-separated Google emails that become admins. Private: set in private.auto.tfvars (local) and the ADMIN_EMAILS GitHub secret (CI)."
   type        = string
   default     = ""
+  sensitive   = true
 }
 
 variable "signup_enabled" {
@@ -190,9 +191,10 @@ variable "redis_replicas" {
 
 # ----------------------------------------------------------------------------- observability
 variable "alert_email" {
-  description = "Email for Prometheus alerts (confirm the SNS subscription email). Empty = no subscription."
+  description = "Email for alerts (confirm the SNS subscription email). Empty = none. Private: private.auto.tfvars / ALERT_EMAIL secret."
   type        = string
   default     = ""
+  sensitive   = true
 }
 
 variable "enable_grafana" {

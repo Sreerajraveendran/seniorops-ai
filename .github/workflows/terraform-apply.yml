@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     concurrency: { group: "tf-apply-${{ inputs.environment }}", cancel-in-progress: false }
+    env:
+      # Private values kept out of the public repo (Settings > Secrets and variables > Actions > Secrets).
+      TF_VAR_admin_emails: ${{ secrets.ADMIN_EMAILS }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
     defaults:
       run: { working-directory: infra/terraform }
     steps:
