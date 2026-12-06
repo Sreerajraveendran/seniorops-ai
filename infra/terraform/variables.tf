@@ -174,8 +174,15 @@ variable "db_allocated_storage" {
 }
 
 variable "db_backup_retention_days" {
-  type    = number
-  default = 7
+  description = "Automated backup retention. The AWS Free plan allows at most 1."
+  type        = number
+  default     = 7
+}
+
+variable "db_storage_autoscaling" {
+  description = "Let RDS grow storage up to 5x automatically. Off on the AWS Free plan (20 GB limit)."
+  type        = bool
+  default     = true
 }
 
 variable "redis_node_type" {
@@ -207,6 +214,18 @@ variable "enable_grafana" {
 variable "github_repository" {
   description = "owner/repo allowed to assume CI roles via OIDC"
   type        = string
+}
+
+variable "github_owner_id" {
+  description = "Numeric GitHub user/org ID (https://api.github.com/repos/OWNER/REPO -> owner.id). Public, not secret."
+  type        = string
+  default     = ""
+}
+
+variable "github_repo_id" {
+  description = "Numeric GitHub repository ID (https://api.github.com/repos/OWNER/REPO -> id). Public, not secret."
+  type        = string
+  default     = ""
 }
 
 variable "create_github_oidc_provider" {

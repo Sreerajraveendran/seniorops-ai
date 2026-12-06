@@ -39,7 +39,7 @@ resource "aws_db_instance" "main" {
   port     = 5432
 
   allocated_storage     = var.db_allocated_storage
-  max_allocated_storage = var.db_allocated_storage * 5
+  max_allocated_storage = var.db_storage_autoscaling ? var.db_allocated_storage * 5 : null
   storage_type          = "gp3"
   storage_encrypted     = true
 

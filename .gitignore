@@ -19,3 +19,7 @@ evals/reports/*
 crash.log
 *.auto.tfvars
 .terraform.tfstate.lock.info
+
+# Saved Terraform plans can contain secret values in plain text
+*.tfplan
+tfplan

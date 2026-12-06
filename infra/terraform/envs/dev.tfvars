@@ -12,6 +12,8 @@ hosted_zone_name            = "seniorops.online" # Route 53 zone (nameservers se
 google_client_id            = "281697491494-11aoetq6003p09qeohphb8snu2f5p24g.apps.googleusercontent.com"
 # admin_emails and alert_email are private: see infra/terraform/private.auto.tfvars (gitignored)
 github_repository = "Sreerajraveendran/seniorops-ai"
+github_owner_id   = "186459430"  # GitHub puts these immutable IDs in its OIDC tokens
+github_repo_id    = "1486112417" # (public values from api.github.com/repos/Sreerajraveendran/seniorops-ai)
 tf_state_bucket   = "seniorops-tfstate-122458452354"
 # First apply only: the image CD pushed, e.g. <account>.dkr.ecr.us-east-1.amazonaws.com/seniorops-ai:<git-sha>
 image_uri = "REPLACE"
@@ -28,6 +30,9 @@ office_hours_schedule = true # 0 tasks outside Mon-Fri office hours
 schedule_timezone     = "Asia/Kolkata"
 db_instance_class     = "db.t4g.micro"
 db_multi_az           = false
-redis_replicas        = 0
-log_retention_days    = 30
-enable_grafana        = false # true needs IAM Identity Center enabled in the account
+# AWS Free plan limits (raise these after upgrading the account plan):
+db_backup_retention_days = 1
+db_storage_autoscaling   = false
+redis_replicas           = 0
+log_retention_days       = 30
+enable_grafana           = false # true needs IAM Identity Center enabled in the account

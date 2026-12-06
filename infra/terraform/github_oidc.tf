@@ -15,11 +15,19 @@ locals {
   github_oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 }
 
+locals {
+  # GitHub's token subject. Newer tokens embed immutable IDs (owner@id/repo@id), so a deleted-and-recreated
+  # repo with the same name can't inherit this AWS access. Falls back to the name-only form if IDs are unset.
+  gh_owner   = split("/", var.github_repository)[0]
+  gh_repo    = split("/", var.github_repository)[1]
+  gh_subject = var.github_owner_id != "" && var.github_repo_id != "" ? "repo:${local.gh_owner}@${var.github_owner_id}/${local.gh_repo}@${var.github_repo_id}" : "repo:${var.github_repository}"
+}
+
 data "aws_iam_policy_document" "gha_trust" {
   for_each = {
     # PRs can only plan; deploys only from the protected environment of this repo.
-    plan   = ["repo:${var.github_repository}:pull_request", "repo:${var.github_repository}:ref:refs/heads/main"]
-    deploy = ["repo:${var.github_repository}:environment:${var.environment}"]
+    plan   = ["${local.gh_subject}:pull_request", "${local.gh_subject}:ref:refs/heads/main"]
+    deploy = ["${local.gh_subject}:environment:${var.environment}"]
   }
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
