@@ -1,0 +1,113 @@
+# Local stack: app + Postgres (data) + Redis (cache) + SeaweedFS (local S3 for uploads) [+ Prometheus + Grafana].
+#   cp .env.example .env   # add ONE LLM API key, APP_SECRET_KEY, and the Google OAuth client
+#   docker compose up --build
+#
+# Running the app on the host instead (uv run uvicorn ...)? Start only the dependencies:
+#   docker compose up -d postgres redis s3 s3-init
+#   uv run alembic upgrade head
+
+x-db-env: &db-env
+  DATABASE_URL: postgresql+asyncpg://seniorops:seniorops@postgres:5432/seniorops
+
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      <<: *db-env
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://s3:8333
+      S3_BUCKET: seniorops-uploads
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      # local Ollama on the host, if you use it:
+      # LLM_PROVIDER: ollama
+      # LLM_BASE_URL: http://host.docker.internal:11434/v1
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      s3-init: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  # Runs once per `up`: applies pending schema migrations, then exits.
+  migrate:
+    build: .
+    env_file: .env
+    environment: *db-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: seniorops
+      POSTGRES_PASSWORD: seniorops
+      POSTGRES_DB: seniorops
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seniorops -d seniorops"]
+      interval: 3s
+      retries: 20
+
+  # Cache only (model-native history, rate limits, pending actions); safe to lose.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # S3-compatible storage for uploads (SeaweedFS; MinIO no longer publishes images).
+  # Local only: no S3 identities configured, so any access key works.
+  s3:
+    image: chrislusf/seaweedfs:4.54
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-master.volumeSizeLimitMB=1024"]
+    volumes: ["s3data:/data"]
+    ports: ["9000:8333"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8333/healthz >/dev/null 2>&1"]
+      interval: 3s
+      retries: 30
+
+  s3-init:
+    image: amazon/aws-cli:2.43.0
+    depends_on:
+      s3: { condition: service_healthy }
+    environment:
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - aws --endpoint-url http://s3:8333 s3api head-bucket --bucket seniorops-uploads 2>/dev/null || aws --endpoint-url http://s3:8333 s3 mb s3://seniorops-uploads
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro",
+              "./observability/alerts.yml:/etc/prometheus/alerts.yml:ro"]
+    ports: ["9090:9090"]
+    profiles: [observability]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes: ["./observability/grafana-datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro"]
+    ports: ["3000:3000"]
+    profiles: [observability]
+
+volumes:
+  pgdata:
+  s3data:

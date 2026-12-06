@@ -1,0 +1,112 @@
+name: Deploy (reusable)
+
+# Deploy one image digest to one environment on ECS Fargate:
+#   new task definition (same config, new image) -> run DB migrations as a one-off task
+#   -> rolling update (circuit breaker rolls back on failure) -> smoke test.
+
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }
+      image: { type: string, required: true }
+      digest: { type: string, required: true }
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    concurrency: { group: "deploy-${{ inputs.environment }}", cancel-in-progress: false }
+    env:
+      NAME: seniorops-${{ inputs.environment }}
+      IMAGE: ${{ inputs.image }}@${{ inputs.digest }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Check the environment is not paused
+        id: state
+        run: |
+          db=$(aws rds describe-db-instances --db-instance-identifier "$NAME" \
+                 --query 'DBInstances[0].DBInstanceStatus' --output text)
+          if [ "$db" != "available" ]; then
+            echo "::warning::Environment is paused (database is $db). Nothing deployed; run CD again after resuming."
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Register task definition with the new image
+        id: td
+        if: steps.state.outputs.paused != 'true'
+        run: |
+          aws ecs describe-task-definition --task-definition "$NAME" --query taskDefinition > current.json
+          jq --arg img "$IMAGE" '
+            .containerDefinitions |= map(if .name == "app" then .image = $img else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                  .registeredAt, .registeredBy, .deregisteredAt)' current.json > new.json
+          arn=$(aws ecs register-task-definition --cli-input-json file://new.json \
+                  --query taskDefinition.taskDefinitionArn --output text)
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
+          echo "Registered $arn"
+
+      - name: Run database migrations (one-off task)
+        if: steps.state.outputs.paused != 'true'
+        run: |
+          net=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+                  --query 'services[0].networkConfiguration' --output json)
+          task=$(aws ecs run-task --cluster "$NAME" --launch-type FARGATE \
+                  --task-definition "${{ steps.td.outputs.arn }}" \
+                  --network-configuration "$net" \
+                  --overrides '{"containerOverrides":[{"name":"app","command":["alembic","upgrade","head"]}]}' \
+                  --started-by "gha-migrate-${{ github.run_id }}" \
+                  --query 'tasks[0].taskArn' --output text)
+          echo "Migration task: $task"
+          aws ecs wait tasks-stopped --cluster "$NAME" --tasks "$task"
+          code=$(aws ecs describe-tasks --cluster "$NAME" --tasks "$task" \
+                  --query "tasks[0].containers[?name=='app'].exitCode | [0]" --output text)
+          if [ "$code" != "0" ]; then
+            echo "::error::Migrations failed (exit code $code). Service NOT updated. Logs: CloudWatch /ecs/$NAME"
+            aws ecs describe-tasks --cluster "$NAME" --tasks "$task" --query 'tasks[0].stoppedReason' --output text
+            exit 1
+          fi
+
+      - name: Rolling update
+        if: steps.state.outputs.paused != 'true'
+        run: |
+          aws ecs update-service --cluster "$NAME" --service "$NAME" \
+            --task-definition "${{ steps.td.outputs.arn }}" --query 'service.serviceName' --output text
+          # Fails if the deployment circuit breaker rolled back.
+          aws ecs wait services-stable --cluster "$NAME" --services "$NAME"
+          state=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+                    --query "services[0].deployments[?status=='PRIMARY'].rolloutState | [0]" --output text)
+          primary=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+                    --query "services[0].deployments[?status=='PRIMARY'].taskDefinition | [0]" --output text)
+          if [ "$state" != "COMPLETED" ] || [ "$primary" != "${{ steps.td.outputs.arn }}" ]; then
+            echo "::error::Deployment did not complete (state=$state, running=$primary); ECS rolled back."
+            exit 1
+          fi
+
+      - name: Smoke test
+        if: steps.state.outputs.paused != 'true'
+        run: |
+          desired=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+                      --query 'services[0].desiredCount' --output text)
+          if [ "$desired" = "0" ]; then
+            echo "Service is scaled to 0 (office-hours schedule); skipping HTTP smoke test."
+            exit 0
+          fi
+          curl -fsS --retry 5 --retry-delay 5 --max-time 10 "https://${{ vars.APP_DOMAIN }}/readyz"
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ inputs.environment }}: ${{ job.status }}"
+            echo "Image: \`$IMAGE\`"
+            echo "Task definition: \`${{ steps.td.outputs.arn }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

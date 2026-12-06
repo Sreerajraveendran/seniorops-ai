@@ -1,0 +1,57 @@
+output "app_url" {
+  value = "https://${var.app_domain}"
+}
+
+output "google_redirect_uri" {
+  description = "Add this to the Google OAuth client's authorized redirect URIs"
+  value       = "https://${var.app_domain}/v1/auth/google/callback"
+}
+
+output "ecs_cluster_name" {
+  value = aws_ecs_cluster.main.name
+}
+
+output "ecs_service_name" {
+  value = aws_ecs_service.app.name
+}
+
+output "task_family" {
+  value = aws_ecs_task_definition.app.family
+}
+
+output "ecr_repository_url" {
+  value = aws_ecr_repository.app.repository_url
+}
+
+output "app_secret_name" {
+  description = "Put LLM keys, APP_SECRET_KEY and GOOGLE_CLIENT_SECRET here"
+  value       = aws_secretsmanager_secret.app.name
+}
+
+output "uploads_bucket" {
+  value = aws_s3_bucket.uploads.id
+}
+
+output "db_endpoint" {
+  value = aws_db_instance.main.address
+}
+
+output "amp_workspace_id" {
+  value = aws_prometheus_workspace.main.id
+}
+
+output "grafana_url" {
+  value = var.enable_grafana ? "https://${aws_grafana_workspace.main[0].endpoint}" : ""
+}
+
+output "log_group" {
+  value = aws_cloudwatch_log_group.app.name
+}
+
+output "gha_plan_role_arn" {
+  value = aws_iam_role.gha_plan.arn
+}
+
+output "gha_deploy_role_arn" {
+  value = aws_iam_role.gha_deploy.arn
+}

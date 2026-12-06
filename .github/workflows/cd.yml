@@ -1,0 +1,58 @@
+name: CD
+
+# Build once -> push by digest -> deploy to the (single) dev environment.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'knowledge/**', 'evals/**', 'migrations/**', 'alembic.ini', 'pyproject.toml', 'uv.lock', 'Dockerfile']
+  workflow_dispatch:
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false # never cancel an in-flight deploy
+
+permissions:
+  contents: read
+  id-token: write # OIDC to AWS
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 20
+    outputs:
+      image: ${{ steps.meta.outputs.repo }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: meta
+        run: echo "repo=${{ steps.ecr.outputs.registry }}/seniorops-ai" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.repo }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+
+  deploy-dev:
+    needs: build
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      image: ${{ needs.build.outputs.image }}
+      digest: ${{ needs.build.outputs.digest }}
+    secrets: inherit

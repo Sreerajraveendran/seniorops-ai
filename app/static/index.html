@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeniorOps AI</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262a33; --text:#e6e8ec; --muted:#8b93a1;
+          --accent:#4f9cf9; --ok:#3fb950; --warn:#d29922; --bad:#f85149; --code:#0b0d11; --hover:#1e222b; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f7f8fa; --panel:#fff; --line:#e3e6ea; --text:#1d2129; --muted:#5f6b7a; --code:#f1f3f5; --hover:#eef1f5; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text);
+         display:flex; flex-direction:column; height:100vh; }
+  [hidden] { display:none !important; }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; }
+  header h1 { font-size:16px; margin:0; }
+  header .model { color:var(--muted); font-size:13px; margin-left:auto; }
+  .who-am-i { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .who-am-i img { width:26px; height:26px; border-radius:50%; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:8px 14px; cursor:pointer; font:inherit; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); }
+  button.icon { background:transparent; color:var(--muted); border:0; padding:4px 6px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .app { flex:1; display:flex; min-height:0; }
+  aside { width:260px; border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  aside .top { padding:12px; }
+  aside .top button { width:100%; }
+  #convs { flex:1; overflow-y:auto; padding:0 8px 12px; }
+  .conv { display:flex; align-items:center; gap:4px; padding:7px 8px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .conv:hover { background:var(--hover); }
+  .conv.active { background:var(--panel); border:1px solid var(--line); }
+  .conv .t { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .conv .acts { display:none; }
+  .conv:hover .acts, .conv.active .acts { display:flex; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #log { flex:1; overflow-y:auto; padding:16px; max-width:920px; width:100%; margin:0 auto; }
+  .msg { margin:0 0 18px; }
+  .msg .who { font-size:12px; color:var(--muted); margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; }
+  .msg.user .body { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; white-space:pre-wrap; }
+  .msg.bot .body { overflow-wrap:anywhere; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; font-size:13px; }
+  code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+  :not(pre) > code { background:var(--code); padding:1px 5px; border-radius:4px; }
+  .tool { font-size:13px; color:var(--muted); border-left:2px solid var(--line); padding:2px 10px; margin:4px 0; }
+  .tool.err { border-color:var(--bad); }
+  .aside { color:var(--muted); font-size:14px; border-left:2px solid var(--line); padding:2px 10px; margin:4px 0; }
+  .cursor { display:inline-block; width:.55em; height:1.05em; margin-left:2px; vertical-align:text-bottom;
+            background:var(--accent); border-radius:1px; animation:blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility:hidden; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation:none; } }
+  .action { border:1px solid var(--warn); border-radius:8px; padding:10px; margin:8px 0; font-size:14px; }
+  .action .row { display:flex; gap:8px; margin-top:8px; }
+  .err { color:var(--bad); }
+  .tbl { overflow-x:auto; margin:8px 0; }
+  table { border-collapse:collapse; font-size:14px; min-width:100%; }
+  th, td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--panel); font-weight:600; }
+  tbody tr:nth-child(even) { background:var(--code); }
+  .files { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; white-space:normal; }
+  .chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px;
+          padding:3px 10px; font-size:13px; background:var(--bg); color:var(--text); text-decoration:none; }
+  .chip.busy { opacity:.6; }
+  .chip button { padding:0 2px; background:transparent; color:var(--muted); border:0; }
+  .msg img.att { max-width:min(420px,100%); max-height:320px; border-radius:8px; border:1px solid var(--line); display:block; }
+  form { padding:10px 16px 14px; border-top:1px solid var(--line); max-width:920px; width:100%; margin:0 auto; }
+  form .row { display:flex; gap:8px; align-items:flex-end; }
+  form.drag textarea { border-color:var(--accent); }
+  textarea { flex:1; resize:none; min-height:48px; max-height:240px; padding:10px 12px; border-radius:10px;
+             border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; }
+  .hint { color:var(--muted); font-size:13px; text-align:center; margin-top:30vh; }
+  #login { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:32px; max-width:380px; width:100%; text-align:center; }
+  .card h2 { margin:0 0 6px; font-size:20px; }
+  .card p { color:var(--muted); margin:0 0 22px; font-size:14px; }
+  .gbtn { display:inline-flex; align-items:center; gap:10px; background:#fff; color:#1f1f1f; border:1px solid #dadce0;
+          border-radius:8px; padding:10px 18px; font-weight:500; text-decoration:none; }
+  .gbtn svg { width:18px; height:18px; }
+  #menu { display:none; }
+  @media (max-width: 760px) {
+    aside { position:fixed; inset:52px 0 0 0; width:auto; background:var(--bg); z-index:5; display:none; }
+    aside.open { display:flex; }
+    #menu { display:inline-block; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button class="icon" id="menu" type="button" aria-label="Conversations">☰</button>
+  <h1>SeniorOps AI</h1>
+  <span class="model" id="model"></span>
+  <span class="who-am-i" id="me" hidden></span>
+  <button class="ghost" id="logout" type="button" hidden>Sign out</button>
+</header>
+
+<section id="login" hidden>
+  <div class="card">
+    <h2>Sign in to SeniorOps AI</h2>
+    <p>Your AI senior DevOps engineer. Your chats are saved to your account.</p>
+    <a class="gbtn" href="/v1/auth/google/login">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.8 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+      Sign in with Google
+    </a>
+    <p class="err" id="login-error" hidden style="margin:18px 0 0"></p>
+  </div>
+</section>
+
+<div class="app" id="app" hidden>
+  <aside id="side">
+    <div class="top"><button id="new" type="button">+ New chat</button></div>
+    <div id="convs"></div>
+  </aside>
+  <main>
+    <div id="log"></div>
+    <form id="f">
+      <div class="files" id="pending"></div>
+      <div class="row">
+        <button class="ghost" id="attach" type="button" title="Attach PDF or image">📎</button>
+        <input type="file" id="file" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+        <textarea id="q" placeholder="e.g. My pods are in CrashLoopBackOff after a deploy, where do I start?"></textarea>
+        <button id="send">Send</button>
+      </div>
+    </form>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const log = $('log'), q = $('q'), send = $('send');
+const JSON_HEADERS = {'Content-Type':'application/json'};
+const HINT = '<p class="hint">Ask about incidents, Kubernetes, Terraform, CI/CD, cloud architecture, or attach a PDF/image to review.</p>';
+const LOGIN_ERRORS = {
+  cancelled:'Sign-in was cancelled.', signup_closed:'New sign-ups are currently closed.',
+  too_many_signups:'Too many new accounts from your network. Try again later.',
+  account_disabled:'This account has been disabled.', email_not_verified:'Your Google email is not verified.',
+  login_expired:'The sign-in took too long. Please try again.',
+};
+let conversationId = null, pending = [], me = null;
+
+// ------------------------------------------------------------------ helpers
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function inline(s){ return s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>'); }
+function cells(line){ return line.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(c => c.trim()); }
+// GitHub-style tables: a header row, a |---|:--:| separator row, then body rows. Input is already escaped.
+function tables(h, blocks){
+  const lines = h.split('\n'), out = [], sep = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+  for (let i = 0; i < lines.length; i++) {
+    if (!(lines[i].includes('|') && sep.test(lines[i+1] || ''))) { out.push(lines[i]); continue; }
+    const align = cells(lines[i+1]).map(c => c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : '');
+    const row = (l, tag) => '<tr>' + cells(l).map((c, j) => `<${tag}${align[j] ? ` style="text-align:${align[j]}"` : ''}>${inline(c)}</${tag}>`).join('') + '</tr>';
+    let t = `<div class="tbl"><table><thead>${row(lines[i],'th')}</thead><tbody>`;
+    for (i += 2; i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== ''; i++) t += row(lines[i],'td');
+    i--; blocks.push(t + '</tbody></table></div>'); out.push(`\u0000${blocks.length-1}\u0000`);
+  }
+  return out.join('\n');
+}
+function md(src){
+  const blocks = []; src = src.replace(/```(\w*)\n([\s\S]*?)```/g, (_, l, c) => { blocks.push(`<pre><code>${esc(c)}</code></pre>`); return `\u0000${blocks.length-1}\u0000`; });
+  let h = inline(tables(esc(src), blocks)
+    .replace(/^### (.*)$/gm,'<h4>$1</h4>').replace(/^## (.*)$/gm,'<h3>$1</h3>').replace(/^# (.*)$/gm,'<h3>$1</h3>'))
+    .replace(/^\s*[-*] (.*)$/gm,'<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g,'<ul>$1</ul>')
+    .replace(/\n{2,}/g,'<br><br>').replace(/\n/g,'<br>');
+  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[+i]);
+}
+async function api(path, opts = {}){
+  const r = await fetch(path, {credentials:'same-origin', ...opts});
+  if (r.status === 401) { showLogin(); throw new Error('signed out'); }
+  return r;
+}
+async function errText(r){ try { return (await r.json()).detail || r.statusText; } catch { return r.statusText; } }
+function fileChips(atts){
+  if (!atts?.length) return '';
+  return '<div class="files">' + atts.map(a => a.kind === 'image'
+    ? `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img class="att" src="${esc(a.url)}" alt="${esc(a.filename)}"></a>`
+    : `<a class="chip" href="${esc(a.url)}">📄 ${esc(a.filename)}${a.pages ? ` · ${a.pages} p` : ''}</a>`).join('') + '</div>';
+}
+function add(cls, who, html){
+  log.querySelector('.hint')?.remove();
+  const d = document.createElement('div'); d.className = 'msg ' + cls;
+  d.innerHTML = `<div class="who">${who}</div><div class="body">${html}</div>`;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d.querySelector('.body');
+}
+
+// ------------------------------------------------------------------ auth
+function showLogin(){
+  me = null; $('app').hidden = true; $('login').hidden = false; $('me').hidden = $('logout').hidden = true;
+  const code = new URLSearchParams(location.search).get('login_error');
+  if (code) { $('login-error').textContent = LOGIN_ERRORS[code] || `Sign-in failed (${code}).`; $('login-error').hidden = false; }
+}
+async function boot(){
+  const r = await fetch('/v1/auth/me', {credentials:'same-origin'});
+  if (!r.ok) return showLogin();
+  me = await r.json();
+  if (location.search) history.replaceState(null, '', '/');
+  $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false; $('me').hidden = false;
+  $('me').innerHTML = (me.avatar_url ? `<img src="${esc(me.avatar_url)}" alt="" referrerpolicy="no-referrer">` : '') + esc(me.name || me.email);
+  fetch('/readyz').then(r => r.json()).then(d => {
+    $('model').textContent = d.ready ? `${d.llm.provider} · ${d.llm.model}` : `not ready: ${typeof d.llm === 'string' ? d.llm : (d.database !== 'ok' ? 'database' : d.store)}`;
+  }).catch(() => {});
+  await loadConversations();
+  newChat();
+}
+$('logout').onclick = async () => { await fetch('/v1/auth/logout', {method:'POST', credentials:'same-origin'}); location.href = '/'; };
+
+// ------------------------------------------------------------------ conversations
+async function loadConversations(){
+  const list = await (await api('/v1/conversations')).json();
+  $('convs').innerHTML = list.length ? '' : '<p class="hint" style="margin:12px">No chats yet.</p>';
+  for (const c of list) {
+    const el = document.createElement('div');
+    el.className = 'conv' + (c.id === conversationId ? ' active' : ''); el.dataset.id = c.id;
+    el.innerHTML = `<span class="t" title="${esc(c.title)}">${esc(c.title)}</span>
+      <span class="acts"><button class="icon" type="button" title="Rename">✎</button><button class="icon" type="button" title="Delete">🗑</button></span>`;
+    const [ren, del] = el.querySelectorAll('button');
+    el.onclick = () => openConversation(c.id);
+    ren.onclick = async e => {
+      e.stopPropagation(); const t = prompt('Rename chat', c.title); if (!t?.trim()) return;
+      await api(`/v1/conversations/${c.id}`, {method:'PATCH', headers:JSON_HEADERS, body:JSON.stringify({title:t.trim()})});
+      loadConversations();
+    };
+    del.onclick = async e => {
+      e.stopPropagation(); if (!confirm(`Delete "${c.title}" and its files?`)) return;
+      await api(`/v1/conversations/${c.id}`, {method:'DELETE'});
+      if (c.id === conversationId) newChat();
+      loadConversations();
+    };
+    $('convs').appendChild(el);
+  }
+}
+function markActive(){ document.querySelectorAll('.conv').forEach(e => e.classList.toggle('active', e.dataset.id === conversationId)); }
+function newChat(){ conversationId = null; log.innerHTML = HINT; markActive(); $('side').classList.remove('open'); q.focus(); }
+async function openConversation(id){
+  const r = await api(`/v1/conversations/${id}`);
+  if (!r.ok) { loadConversations(); return newChat(); }
+  const conv = await r.json();
+  conversationId = id; log.innerHTML = conv.messages.length ? '' : HINT; markActive(); $('side').classList.remove('open');
+  for (const m of conv.messages) {
+    if (m.role === 'user') add('user', 'You', esc(m.content) + fileChips(m.attachments));
+    else if (m.role === 'assistant') add('bot', 'SeniorOps', md(m.content));
+    else add('bot', 'SeniorOps', `<span class="err">${esc(m.content)}</span>`);
+  }
+  await showActions();
+}
+$('new').onclick = newChat;
+$('menu').onclick = () => $('side').classList.toggle('open');
+
+// ------------------------------------------------------------------ attachments
+function renderPending(){
+  $('pending').innerHTML = pending.map((p, i) =>
+    `<span class="chip${p.id ? '' : ' busy'}">${p.kind === 'image' ? '🖼' : '📄'} ${esc(p.filename)}${p.pages ? ` · ${p.pages} p` : ''}${p.id ? '' : ' · uploading…'}
+     <button type="button" data-i="${i}" title="Remove">✕</button></span>`).join('');
+  $('pending').querySelectorAll('button').forEach(b => b.onclick = async () => {
+    const [p] = pending.splice(+b.dataset.i, 1); renderPending();
+    if (p?.id) api(`/v1/attachments/${p.id}`, {method:'DELETE'}).catch(() => {});
+  });
+}
+async function uploadFiles(files){
+  for (const file of files) {
+    if (pending.length >= 5) { alert('Up to 5 files per message.'); break; }
+    const item = {filename:file.name, kind:file.type.startsWith('image/') ? 'image' : 'pdf'};
+    pending.push(item); renderPending();
+    const fd = new FormData(); fd.append('file', file);
+    try {
+      const r = await api('/v1/attachments', {method:'POST', body:fd});
+      if (!r.ok) throw new Error(await errText(r));
+      Object.assign(item, await r.json());
+    } catch (e) {
+      pending = pending.filter(p => p !== item);
+      if (e.message !== 'signed out') alert(`${file.name}: ${e.message}`);
+    }
+    renderPending();
+  }
+}
+$('attach').onclick = () => $('file').click();
+$('file').onchange = e => { uploadFiles([...e.target.files]); e.target.value = ''; };
+const form = $('f');
+form.addEventListener('dragover', e => { e.preventDefault(); form.classList.add('drag'); });
+form.addEventListener('dragleave', () => form.classList.remove('drag'));
+form.addEventListener('drop', e => { e.preventDefault(); form.classList.remove('drag'); uploadFiles([...e.dataTransfer.files]); });
+q.addEventListener('paste', e => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); uploadFiles(files); } });
+
+// ------------------------------------------------------------------ actions
+async function decide(id, approve, el){
+  const destructive = el.dataset.risk === 'destructive';
+  if (approve && destructive && prompt(`Destructive action. Type the action id (${id}) to confirm:`) !== id) return;
+  const r = await api(`/v1/actions/${id}/${approve ? 'approve' : 'reject'}`, {method:'POST', headers:JSON_HEADERS, body: JSON.stringify({confirm: destructive ? id : ''})});
+  const a = await r.json();
+  el.querySelector('.row').innerHTML = `<span>${esc(a.status || a.detail)}${a.note ? ' — ' + esc(a.note) : ''}</span>` + (a.output ? `<pre><code>${esc(a.output)}</code></pre>` : '');
+}
+async function showActions(){
+  if (!conversationId) return;
+  const r = await api('/v1/actions?status=pending'); if (!r.ok) return;
+  for (const a of (await r.json()).filter(a => a.session_id === conversationId)) {
+    if ($('a-'+a.id)) continue;
+    const el = document.createElement('div'); el.className = 'action'; el.id = 'a-'+a.id; el.dataset.risk = a.risk;
+    el.innerHTML = `<strong>Approval needed (${esc(a.risk)})</strong> <code>${esc(a.id)}</code><pre><code>${esc(a.command)}</code></pre>
+      <div>Why: ${esc(a.reason)}</div><div>Rollback: <code>${esc(a.rollback)}</code></div>
+      <div class="row"><button type="button">Approve</button><button type="button" class="ghost">Reject</button></div>`;
+    const [ok, no] = el.querySelectorAll('button');
+    ok.onclick = () => decide(a.id, true, el); no.onclick = () => decide(a.id, false, el);
+    log.appendChild(el);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+// ------------------------------------------------------------------ chat
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+form.onsubmit = async (e) => {
+  e.preventDefault(); const text = q.value.trim();
+  if (!text) return;
+  if (pending.some(p => !p.id)) return alert('Wait for uploads to finish.');
+  const atts = pending.filter(p => p.id);
+  add('user','You', esc(text) + fileChips(atts)); q.value = ''; pending = []; renderPending(); send.disabled = true;
+  const body = add('bot','SeniorOps','<span class="tool">thinking…</span>');
+  const wasNew = !conversationId;
+  // Streaming state: `trace` = tool steps so far, `live` = answer text arriving token by token.
+  let trace = '', live = '', status = 'thinking…', finalHtml = null, renderQueued = false;
+  const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+  const render = () => {
+    renderQueued = false;
+    const stick = nearBottom();
+    body.innerHTML = finalHtml !== null ? trace + finalHtml
+      : trace + (live ? md(live) + '<span class="cursor"></span>' : `<span class="tool">${status}</span>`);
+    if (stick) log.scrollTop = log.scrollHeight;
+  };
+  const schedule = () => { if (!renderQueued) { renderQueued = true; requestAnimationFrame(render); } };
+  // Text the model wrote before deciding to call tools becomes a muted note above the steps.
+  const parkLive = () => { if (live.trim()) trace += `<div class="aside">${md(live)}</div>`; live = ''; };
+  try {
+    const r = await api('/v1/chat/stream', {method:'POST', headers:JSON_HEADERS,
+      body: JSON.stringify({message:text, conversation_id:conversationId, attachment_ids:atts.map(a => a.id)})});
+    if (!r.ok) { body.innerHTML = `<span class="err">${esc(await errText(r))}</span>`; return; }
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const {value, done} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const data = chunk.split('\n').find(l => l.startsWith('data: ')); if (!data) continue;
+        const ev = JSON.parse(data.slice(6));
+        if (ev.conversation_id) { conversationId = ev.conversation_id; if (wasNew) loadConversations(); }
+        switch (ev.type) {
+          case 'delta': live += ev.text; break;
+          case 'thinking_aloud': parkLive(); break;
+          case 'tool_call':
+            parkLive(); status = 'working…';
+            trace += `<div class="tool">🔧 ${esc(ev.name)} ${esc(JSON.stringify(ev.arguments).slice(0,160))}</div>`;
+            break;
+          case 'tool_result':
+            if (ev.is_error) trace += `<div class="tool err">⚠ ${esc(ev.name)}: ${esc(ev.preview.slice(0,200))}</div>`;
+            status = 'thinking…';
+            break;
+          case 'message': live = ''; finalHtml = md(ev.text); break;   // authoritative final text
+          case 'error': live = ''; finalHtml = `<span class="err">${esc(ev.message)}</span>`; break;
+        }
+        schedule();
+      }
+    }
+    if (finalHtml === null && live) finalHtml = md(live);  // stream ended without a final event
+    render();
+    await showActions();
+    loadConversations();
+  } catch (err) { if (err.message !== 'signed out') body.innerHTML = `<span class="err">${esc(String(err))}</span>`; }
+  finally { send.disabled = false; q.focus(); }
+};
+
+boot();
+</script>
+</body>
+</html>

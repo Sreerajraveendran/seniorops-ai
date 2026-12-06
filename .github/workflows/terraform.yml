@@ -1,0 +1,60 @@
+name: Terraform
+
+on:
+  pull_request:
+    paths: ['infra/terraform/**']
+  push:
+    branches: [main]
+    paths: ['infra/terraform/**']
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false # never interrupt an apply
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { env: [dev] }
+    defaults:
+      run: { working-directory: infra/terraform }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.17.x", terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - run: terraform init -input=false -backend-config=envs/${{ matrix.env }}.backend.hcl
+      - id: plan
+        run: |
+          set +e
+          terraform plan -input=false -lock=false -no-color -detailed-exitcode \
+            -var-file=envs/${{ matrix.env }}.tfvars -out=tfplan > plan.txt 2>&1
+          code=$?; echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          [ $code -eq 1 ] && { cat plan.txt; exit 1; } || exit 0
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('infra/terraform/plan.txt', 'utf8');
+            const destroys = (plan.match(/will be destroyed|must be replaced/g) || []).length;
+            const marker = '<!-- tf-plan-${{ matrix.env }} -->';
+            const body = `${marker}\n### Terraform plan: \`${{ matrix.env }}\`${destroys ? ` ⚠️ ${destroys} destroy/replace` : ''}\n<details><summary>Show plan</summary>\n\n\`\`\`\n${plan.slice(-60000)}\n\`\`\`\n</details>`;
+            const { data } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
+            const old = data.find(c => c.body.startsWith(marker));
+            if (old) await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+
+  apply-dev:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/terraform-apply.yml
+    with: { environment: dev }

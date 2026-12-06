@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same branch/PR.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.23"
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions: { pull-requests: read, contents: read }
+    outputs:
+      app: ${{ steps.f.outputs.app }}
+      terraform: ${{ steps.f.outputs.terraform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            app: ['app/**', 'evals/**', 'tests/**', 'knowledge/**', 'migrations/**', 'alembic.ini', 'pyproject.toml', 'uv.lock', 'Dockerfile', '.github/workflows/ci.yml']
+            terraform: ['infra/terraform/**', '.github/workflows/ci.yml']
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true }
+      - run: uv sync --frozen
+      - run: uv run ruff check . --output-format github
+      - run: uv run ruff format --check .
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true, python-version: "${{ matrix.python }}" }
+      - run: uv sync --frozen
+      - run: uv run pytest --cov-report=xml
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.13'
+        with: { name: coverage, path: coverage.xml, retention-days: 7 }
+
+  security:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Secret scan (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.0 \
+            git /repo --redact --no-banner --exit-code 1
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true }
+      - name: Dependency vulnerability audit
+        run: |
+          uv export --frozen --no-dev --no-hashes -o /tmp/requirements.txt
+          uvx pip-audit -r /tmp/requirements.txt --strict --progress-spinner off
+
+  terraform:
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run: { working-directory: infra/terraform }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.17.x" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: tf-${{ hashFiles('infra/terraform/.terraform.lock.hcl', 'infra/terraform/*.tf') }}
+      - run: mkdir -p ~/.terraform.d/plugin-cache && echo 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' > ~/.terraformrc
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - uses: terraform-linters/setup-tflint@v4
+      - run: tflint --init && tflint --recursive --format compact
+      - name: Checkov (Terraform)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra/terraform
+          framework: terraform
+          quiet: true
+          download_external_modules: false
+          skip_check: CKV_TF_1,CKV_AWS_274,CKV_AWS_355,CKV_AWS_290,CKV_AWS_149,CKV2_AWS_57,CKV_AWS_39,CKV_AWS_38   # module ref by version; deploy role admin (documented); secret rotation via provider; public EKS endpoint restricted by CIDR var
+
+  docker:
+    needs: [changes, lint, test]
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: seniorops-ai:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Container smoke test
+        run: |
+          # The DB engine connects lazily, so /healthz needs config but no running database.
+          docker run -d --name app --read-only --tmpfs /tmp -p 8000:8000 \
+            -e APP_SECRET_KEY=ci-smoke-test-key \
+            -e DATABASE_URL=postgresql+asyncpg://ci:ci@127.0.0.1:1/ci \
+            seniorops-ai:ci
+          for i in $(seq 1 20); do curl -fs localhost:8000/healthz && break; sleep 1; done
+          curl -fs localhost:8000/healthz
+          test "$(docker exec app id -u)" = "10001"
+      - name: Image vulnerability scan (grype)
+        uses: anchore/scan-action@v6
+        with:
+          image: seniorops-ai:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true

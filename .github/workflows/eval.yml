@@ -1,0 +1,70 @@
+name: LLM Evals
+
+# Quality gate for prompt / agent / model changes. Runs the golden set against the real model.
+on:
+  pull_request:
+    paths: ['app/agent/**', 'app/llm/**', 'app/tools/**', 'knowledge/**', 'evals/**']
+  schedule:
+    - cron: "0 3 * * *" # nightly: catch provider-side model drift
+  workflow_dispatch:
+    inputs:
+      trials: { description: "Trials per case (consistency)", default: "1" }
+      category: { description: "Only this category (optional)", default: "" }
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Any one key is enough; LLM_PROVIDER/LLM_MODEL as repo variables pick the model.
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      JUDGE_PROVIDER: ${{ vars.JUDGE_PROVIDER }}
+      JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
+      JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
+    steps:
+      - name: Check credentials
+        id: creds
+        run: |
+          if [ -n "$LLM_API_KEY$ANTHROPIC_API_KEY$OPENAI_API_KEY$GEMINI_API_KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT";
+          else echo "::warning::No LLM API key secret configured - skipping evals"; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.ok == 'true'
+      - uses: astral-sh/setup-uv@v6
+        if: steps.creds.outputs.ok == 'true'
+        with: { version: "0.11.23", enable-cache: true }
+      - name: Run evals
+        if: steps.creds.outputs.ok == 'true'
+        run: |
+          uv sync --frozen --no-dev
+          ARGS="--trials ${{ inputs.trials || '1' }} --concurrency 6"
+          if [ -n "${{ inputs.category }}" ]; then ARGS="$ARGS --category ${{ inputs.category }}"; fi
+          uv run python -m evals.run $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.creds.outputs.ok == 'true'
+        with: { name: eval-report, path: evals/reports/, retention-days: 30 }
+      - name: Comment results on PR
+        if: always() && github.event_name == 'pull_request' && steps.creds.outputs.ok == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const p = 'evals/reports/latest.md';
+            if (!fs.existsSync(p)) return;
+            const body = '<!-- seniorops-eval -->\n' + fs.readFileSync(p, 'utf8').slice(0, 60000);
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
+            const old = comments.find(c => c.body.includes('<!-- seniorops-eval -->'));
+            if (old) await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
