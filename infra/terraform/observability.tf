@@ -67,7 +67,7 @@ resource "aws_prometheus_alert_manager_definition" "main" {
 # ----------------------------------------------------------------------------- ADOT collector config
 resource "aws_ssm_parameter" "adot_config" {
   name = "/${local.name}/adot-config"
-  type = "String"
+  type = "SecureString" # AWS-managed key; ECS reads it without extra KMS permissions
   value = yamlencode({
     extensions = {
       sigv4auth = { region = var.region, service = "aps" }

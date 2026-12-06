@@ -1,0 +1,5 @@
+# Verified false positives only. Each entry is pinned to one commit, file, rule and line.
+# Commit 109e6c8: tests/test_safety.py contained the fake AWS key AKIA + ABCDEFGHIJKLMNOP used to test
+# secret redaction (not a real credential). The test now builds it at runtime, so new commits are clean.
+109e6c8fcb6b60f0f1a9b79e3a9e2a66c684b9bf:tests/test_safety.py:aws-access-token:61
+109e6c8fcb6b60f0f1a9b79e3a9e2a66c684b9bf:tests/test_safety.py:aws-access-token:66

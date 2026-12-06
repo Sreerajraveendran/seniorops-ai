@@ -49,13 +49,14 @@ resource "aws_db_instance" "main" {
   parameter_group_name   = aws_db_parameter_group.main.name
   publicly_accessible    = false
 
-  backup_retention_period         = var.db_backup_retention_days
-  backup_window                   = "19:00-20:00"         # UTC
-  maintenance_window              = "sun:20:30-sun:21:30" # UTC
-  copy_tags_to_snapshot           = true
-  auto_minor_version_upgrade      = true
-  performance_insights_enabled    = true
-  enabled_cloudwatch_logs_exports = ["postgresql"]
+  backup_retention_period             = var.db_backup_retention_days
+  backup_window                       = "19:00-20:00"         # UTC
+  maintenance_window                  = "sun:20:30-sun:21:30" # UTC
+  copy_tags_to_snapshot               = true
+  auto_minor_version_upgrade          = true
+  performance_insights_enabled        = true
+  iam_database_authentication_enabled = true # allows IAM login too; the app still uses the password
+  enabled_cloudwatch_logs_exports     = ["postgresql"]
 
   # Study project: `terraform destroy` removes the DB without a snapshot. Snapshot first if you need the data:
   #   aws rds create-db-snapshot --db-instance-identifier seniorops-dev --db-snapshot-identifier seniorops-keep
@@ -157,8 +158,13 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
 resource "aws_s3_bucket_versioning" "uploads" {
   bucket = aws_s3_bucket.uploads.id
   versioning_configuration {
-    status = "Suspended"
+    status = "Enabled" # old versions expire after 30 days (lifecycle rule below)
   }
+}
+
+resource "aws_s3_bucket_notification" "uploads" {
+  bucket      = aws_s3_bucket.uploads.id
+  eventbridge = true # free: object events available in EventBridge for future automation
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "uploads" {

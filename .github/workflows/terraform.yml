@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   plan:
-    if: github.event_name == 'pull_request'
+    # Both jobs skip until the AWS roles exist (README > Deploy to AWS, step 5).
+    if: github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE_ARN != ''
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -55,6 +56,6 @@ jobs:
             else await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
 
   apply-dev:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && vars.AWS_DEPLOY_ROLE_ARN != ''
     uses: ./.github/workflows/terraform-apply.yml
     with: { environment: dev }

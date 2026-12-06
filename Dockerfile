@@ -15,6 +15,11 @@ LABEL org.opencontainers.image.title="seniorops-ai" \
       org.opencontainers.image.description="Model-agnostic AI senior DevOps engineer" \
       org.opencontainers.image.licenses="MIT"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
+# Apply Debian security updates published since the base image was built (e.g. OpenSSL fixes),
+# so the image scan doesn't wait for an upstream rebuild of python:3.13-slim.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd -g 10001 app && useradd -u 10001 -g app -s /usr/sbin/nologin -M app
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv

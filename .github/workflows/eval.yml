@@ -31,6 +31,7 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       JUDGE_PROVIDER: ${{ vars.JUDGE_PROVIDER }}
       JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
       JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
@@ -38,7 +39,7 @@ jobs:
       - name: Check credentials
         id: creds
         run: |
-          if [ -n "$LLM_API_KEY$ANTHROPIC_API_KEY$OPENAI_API_KEY$GEMINI_API_KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT";
+          if [ -n "$LLM_API_KEY$ANTHROPIC_API_KEY$OPENAI_API_KEY$GEMINI_API_KEY$GROQ_API_KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT";
           else echo "::warning::No LLM API key secret configured - skipping evals"; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.creds.outputs.ok == 'true'

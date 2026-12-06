@@ -68,6 +68,18 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "alb_logs" {
   }
 }
 
+resource "aws_s3_bucket_versioning" "alb_logs" {
+  bucket = aws_s3_bucket.alb_logs.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_notification" "alb_logs" {
+  bucket      = aws_s3_bucket.alb_logs.id
+  eventbridge = true
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "alb_logs" {
   bucket = aws_s3_bucket.alb_logs.id
   rule {
@@ -79,6 +91,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "alb_logs" {
     }
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 1 # versioning is on; don't keep expired log versions
     }
   }
 }

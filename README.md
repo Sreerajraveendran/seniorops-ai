@@ -204,9 +204,11 @@ To make it production-grade later: `use_nat_gateway = true`, `single_nat_gateway
 `db_multi_az = true`, `redis_replicas = 1`, `enable_grafana = true`, and turn deletion protection back on.
 
 ### Accepted trade-offs (security scanner findings not fixed)
-AWS-managed KMS keys instead of customer-managed keys; no WAF; no cross-region replication; no Multi-AZ; short log
-retention; port 80 is open only to redirect to HTTPS; the CI deploy role has AdministratorAccess
-(add a permission boundary for your organization).
+AWS-managed KMS keys instead of customer-managed keys; no WAF; no cross-region replication; no Multi-AZ; no
+deletion protection (the environment is paused and destroyed freely); 30-day log retention; no RDS enhanced
+monitoring or S3 access logs; port 80 is open only to redirect to HTTPS; the CI deploy role has
+AdministratorAccess (add a permission boundary for your organization). Each one is listed with its reason in the
+checkov `skip_check` of `.github/workflows/ci.yml`; any new finding still fails CI.
 
 ## CI/CD (GitHub Actions)
 
