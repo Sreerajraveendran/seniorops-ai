@@ -16,7 +16,7 @@ github_owner_id   = "186459430"  # GitHub puts these immutable IDs in its OIDC t
 github_repo_id    = "1486112417" # (public values from api.github.com/repos/Sreerajraveendran/seniorops-ai)
 tf_state_bucket   = "seniorops-tfstate-122458452354"
 # First apply only: the image CD pushed, e.g. <account>.dkr.ecr.us-east-1.amazonaws.com/seniorops-ai:<git-sha>
-image_uri = "REPLACE"
+image_uri = "122458452354.dkr.ecr.us-east-1.amazonaws.com/seniorops-ai:38e18f7074cb33bad2b231df77933b1053161193"
 
 llm_provider    = "groq"
 llm_model       = "openai/gpt-oss-120b"
