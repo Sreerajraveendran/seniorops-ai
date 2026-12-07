@@ -70,7 +70,7 @@
   textarea { flex:1; resize:none; min-height:48px; max-height:240px; padding:10px 12px; border-radius:10px;
              border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; }
   .hint { color:var(--muted); font-size:13px; text-align:center; margin-top:30vh; }
-  #login { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #login, #paused { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:32px; max-width:380px; width:100%; text-align:center; }
   .card h2 { margin:0 0 6px; font-size:20px; }
   .card p { color:var(--muted); margin:0 0 22px; font-size:14px; }
@@ -103,6 +103,14 @@
       Sign in with Google
     </a>
     <p class="err" id="login-error" hidden style="margin:18px 0 0"></p>
+  </div>
+</section>
+
+<section id="paused" hidden>
+  <div class="card">
+    <h2>SeniorOps is paused or starting up</h2>
+    <p>The page is here, but the assistant isn't answering yet. If it was just resumed, this takes 10 to 15 minutes.</p>
+    <button type="button" id="retry">Try again</button>
   </div>
 </section>
 
@@ -188,8 +196,14 @@ function showLogin(){
   const code = new URLSearchParams(location.search).get('login_error');
   if (code) { $('login-error').textContent = LOGIN_ERRORS[code] || `Sign-in failed (${code}).`; $('login-error').hidden = false; }
 }
+function showPaused(){ $('app').hidden = $('login').hidden = true; $('paused').hidden = false; }
+$('retry').onclick = () => location.reload();
 async function boot(){
-  const r = await fetch('/v1/auth/me', {credentials:'same-origin'});
+  let r;
+  try { r = await fetch('/v1/auth/me', {credentials:'same-origin'}); }
+  catch { return showPaused(); }  // network error: API unreachable
+  // 502/503/504 come from CloudFront or the load balancer when the API is paused, deploying or starting.
+  if ([502, 503, 504].includes(r.status)) return showPaused();
   if (!r.ok) return showLogin();
   me = await r.json();
   if (location.search) history.replaceState(null, '', '/');

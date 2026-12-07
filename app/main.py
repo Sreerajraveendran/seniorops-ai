@@ -138,7 +138,9 @@ class ApproveRequest(BaseModel):
 
 
 @app.get("/", include_in_schema=False)
-async def index() -> FileResponse:
+async def index(s: AppState = Depends(state)) -> FileResponse:
+    if not s.settings.serve_ui:  # on AWS the page comes from S3 via CloudFront
+        raise HTTPException(404, "UI is served separately")
     return FileResponse(STATIC / "index.html")
 
 

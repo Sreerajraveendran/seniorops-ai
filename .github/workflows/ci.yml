@@ -120,11 +120,15 @@ jobs:
           #   CKV2_AWS_28        no WAF in front of the ALB (cost)
           #   CKV_AWS_118        no RDS enhanced monitoring (cost); Performance Insights is on
           #   CKV_AWS_18         no S3 server access logging
-          #   CKV_AWS_260        port 80 is open only to redirect to HTTPS
           #   CKV_AWS_338        30-day log retention (variable)
           #   CKV_AWS_394        AZ list is filtered to opt-in-not-required zones, first three used
           #   CKV_AWS_293,CKV_AWS_150  no deletion protection: the study env is destroyed/paused freely
-          skip_check: CKV_TF_1,CKV_AWS_274,CKV_AWS_145,CKV_AWS_149,CKV_AWS_158,CKV_AWS_191,CKV_AWS_337,CKV_AWS_354,CKV2_AWS_57,CKV_AWS_144,CKV2_AWS_50,CKV_AWS_157,CKV2_AWS_28,CKV_AWS_118,CKV_AWS_18,CKV_AWS_260,CKV_AWS_338,CKV_AWS_394,CKV_AWS_293,CKV_AWS_150
+          #   CKV_AWS_68,CKV2_AWS_47   no WAF on CloudFront (cost)
+          #   CKV_AWS_86         no CloudFront access logs (would need an ACL-enabled log bucket)
+          #   CKV_AWS_310        single API origin, no origin failover
+          #   CKV_AWS_374        no geo restriction: the site is global
+          #   CKV_AWS_378        ALB -> task is HTTP inside the VPC; TLS ends at the ALB (CloudFront -> ALB is HTTPS)
+          skip_check: CKV_TF_1,CKV_AWS_274,CKV_AWS_145,CKV_AWS_149,CKV_AWS_158,CKV_AWS_191,CKV_AWS_337,CKV_AWS_354,CKV2_AWS_57,CKV_AWS_144,CKV2_AWS_50,CKV_AWS_157,CKV2_AWS_28,CKV_AWS_118,CKV_AWS_18,CKV_AWS_338,CKV_AWS_394,CKV_AWS_293,CKV_AWS_150,CKV_AWS_68,CKV2_AWS_47,CKV_AWS_86,CKV_AWS_310,CKV_AWS_374,CKV_AWS_378
 
   docker:
     needs: [changes, lint, test]

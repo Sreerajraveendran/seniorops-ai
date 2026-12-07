@@ -1,4 +1,4 @@
-# Traffic flows one way: internet -> ALB -> tasks -> (Postgres, Redis). Nothing else is reachable.
+# Traffic flows one way: internet -> CloudFront -> ALB -> tasks -> (Postgres, Redis). Nothing else is reachable.
 
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
@@ -6,22 +6,18 @@ resource "aws_security_group" "alb" {
   vpc_id      = module.vpc.vpc_id
 }
 
+# Only CloudFront's origin-facing servers can reach the ALB (AWS-managed prefix list).
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   security_group_id = aws_security_group.alb.id
-  description       = "HTTPS from the internet"
-  cidr_ipv4         = "0.0.0.0/0"
+  description       = "HTTPS from CloudFront only"
+  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
-}
-
-resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  security_group_id = aws_security_group.alb.id
-  description       = "HTTP from the internet (redirected to HTTPS)"
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_tasks" {

@@ -18,8 +18,9 @@ resource "aws_db_parameter_group" "main" {
   family = "postgres17"
 
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot" # static parameter; AWS records it this way (avoids a permanent plan diff)
   }
   parameter {
     name  = "log_min_duration_statement"

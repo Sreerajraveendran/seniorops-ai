@@ -165,3 +165,12 @@ def test_conversation_rename_delete_and_isolation(signed_in):
     api.login_as(api.user)
     assert api.c.delete(f"/v1/conversations/{conv_id}").json() == {"status": "deleted"}
     assert api.c.get(f"/v1/conversations/{conv_id}").status_code == 404
+
+
+def test_ui_served_locally_and_can_be_turned_off(api):
+    r = api.c.get("/")
+    assert r.status_code == 200 and "SeniorOps AI" in r.text and 'id="paused"' in r.text
+    # On AWS, CloudFront serves the page from S3
+    api.s.settings = api.s.settings.model_copy(update={"serve_ui": False})
+    assert api.c.get("/").status_code == 404
+    assert api.c.get("/healthz").status_code == 200  # API routes unaffected

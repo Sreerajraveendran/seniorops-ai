@@ -25,6 +25,8 @@ jobs:
       NAME: seniorops-${{ inputs.environment }}
       IMAGE: ${{ inputs.image }}@${{ inputs.digest }}
     steps:
+      - uses: actions/checkout@v4 # for app/static/index.html (the frontend published to S3)
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
@@ -106,6 +108,25 @@ jobs:
           fi
           curl -fsS --retry 5 --retry-delay 5 --max-time 10 "https://${{ vars.APP_DOMAIN }}/readyz"
 
+      # The page is served from S3 by CloudFront (infra/terraform/frontend.tf). Runs while paused too:
+      # it doesn't need the backend, and the paused page still loads.
+      - name: Publish frontend
+        id: frontend
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          bucket="$NAME-frontend-$account"
+          if ! aws s3api head-bucket --bucket "$bucket" 2>/dev/null; then
+            echo "::warning::Frontend bucket $bucket not found; run terraform apply to create it. Page not published."
+            exit 0
+          fi
+          aws s3 cp app/static/index.html "s3://$bucket/index.html" \
+            --cache-control "no-cache" --content-type "text/html; charset=utf-8"
+          dist=$(aws cloudfront list-distributions \
+                   --query "DistributionList.Items[?Comment=='$NAME'].Id | [0]" --output text)
+          aws cloudfront create-invalidation --distribution-id "$dist" --paths "/" "/index.html" \
+            --query 'Invalidation.Id' --output text
+          echo "published=s3://$bucket/index.html (CloudFront $dist)" >> "$GITHUB_OUTPUT"
+
       - name: Deployment summary
         if: always()
         run: |
@@ -113,4 +134,5 @@ jobs:
             echo "### ${{ inputs.environment }}: ${{ job.status }}"
             echo "Image: \`$IMAGE\`"
             echo "Task definition: \`${{ steps.td.outputs.arn }}\`"
+            echo "Frontend: \`${{ steps.frontend.outputs.published }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

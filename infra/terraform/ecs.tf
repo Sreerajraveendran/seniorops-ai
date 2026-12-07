@@ -101,8 +101,9 @@ locals {
     LLM_MODEL                 = var.llm_model
     LOG_LEVEL                 = "INFO"
     ACTIONS_EXECUTION_ENABLED = "false"
-    FORWARDED_ALLOW_IPS       = "*" # trust the ALB's X-Forwarded-For; only the ALB can reach tasks
+    FORWARDED_ALLOW_IPS       = "*" # trust X-Forwarded-For; only CloudFront -> ALB can reach tasks
     PUBLIC_BASE_URL           = "https://${var.app_domain}"
+    SERVE_UI                  = "false" # the page is served from S3 by CloudFront (frontend.tf)
     COOKIE_SECURE             = "true"
     GOOGLE_CLIENT_ID          = var.google_client_id
     ADMIN_EMAILS              = var.admin_emails

@@ -127,9 +127,12 @@ and runs nightly to catch provider-side model drift. **Grow the dataset** from r
 ## Deploy to AWS (ECS Fargate)
 
 ```
-Users ─HTTPS─► Route 53 ─► ALB (ACM cert, HTTP→HTTPS, /metrics blocked, 600s idle for streaming)
-                             │ only the ALB can reach tasks
-                             ▼
+Users ─HTTPS─► Route 53 ─► CloudFront (ACM cert, HTTP→HTTPS, security headers)
+                             ├─ /                       → S3 frontend bucket (private): app/static/index.html
+                             └─ /v1/*, /readyz, /healthz → ALB at origin.<domain> (CloudFront-only, secret header,
+                                                            /metrics blocked, 600s idle for streaming)
+                                                             │ only the ALB can reach tasks
+                                                             ▼
                ECS Fargate service (autoscaled on CPU, circuit breaker + rollback)
                task = app container (read-only FS, non-root) + ADOT metrics sidecar
                  │            │              │                │                     │
@@ -138,7 +141,7 @@ Users ─HTTPS─► Route 53 ─► ALB (ACM cert, HTTP→HTTPS, /metrics block
 ```
 
 `infra/terraform` builds: VPC (3 AZs, flow logs, optional NAT), ECR, ECS cluster/service/task definition, ALB +
-ACM + Route 53, RDS Postgres 17, ElastiCache Valkey, the uploads bucket, Secrets Manager, Managed Prometheus with
+ACM + Route 53, CloudFront + the S3 frontend bucket (`frontend.tf`), RDS Postgres 17, ElastiCache Valkey, the uploads bucket, Secrets Manager, Managed Prometheus with
 the `observability/alerts.yml` rules, SNS alerts, optional Managed Grafana, an office-hours scaling schedule, and
 GitHub OIDC roles (no long-lived AWS keys).
 
@@ -168,7 +171,8 @@ GitHub OIDC roles (no long-lived AWS keys).
    job fails this first time because the service doesn't exist yet. Copy the pushed image URI from the build log.
 7. **Create everything else:** `terraform apply -var-file=envs/dev.tfvars -var image_uri=<that image URI>`.
 8. **Google:** add the `google_redirect_uri` output to your OAuth client's authorized redirect URIs.
-9. **Run CD again.** It runs the database migrations, deploys, and smoke-tests `https://<app_domain>/readyz`.
+9. **Run CD again.** It runs the database migrations, deploys, smoke-tests `https://<app_domain>/readyz`, and
+   publishes `app/static/index.html` to the S3 frontend bucket (then clears CloudFront's cache).
 10. Confirm the SNS email subscription so alerts reach you.
 
 After this, every merge to `main` deploys automatically.
@@ -208,7 +212,7 @@ To make it production-grade later: `use_nat_gateway = true`, `single_nat_gateway
 ### Accepted trade-offs (security scanner findings not fixed)
 AWS-managed KMS keys instead of customer-managed keys; no WAF; no cross-region replication; no Multi-AZ; no
 deletion protection (the environment is paused and destroyed freely); 30-day log retention; no RDS enhanced
-monitoring or S3 access logs; port 80 is open only to redirect to HTTPS; the CI deploy role has
+monitoring, S3 or CloudFront access logs; no WAF on CloudFront; the CI deploy role has
 AdministratorAccess (add a permission boundary for your organization). Each one is listed with its reason in the
 checkov `skip_check` of `.github/workflows/ci.yml`; any new finding still fails CI.
 

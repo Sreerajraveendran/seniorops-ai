@@ -2,6 +2,19 @@ output "app_url" {
   value = "https://${var.app_domain}"
 }
 
+output "frontend_bucket" {
+  description = "CD uploads app/static/index.html here"
+  value       = aws_s3_bucket.frontend.id
+}
+
+output "cloudfront_distribution_id" {
+  value = aws_cloudfront_distribution.app.id
+}
+
+output "cloudfront_domain" {
+  value = aws_cloudfront_distribution.app.domain_name
+}
+
 output "google_redirect_uri" {
   description = "Add this to the Google OAuth client's authorized redirect URIs"
   value       = "https://${var.app_domain}/v1/auth/google/callback"

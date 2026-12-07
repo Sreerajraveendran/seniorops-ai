@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     # API
     rate_limit_per_minute: int = 30
     cors_origins: str = ""  # same-origin UI needs none; set explicit origins (cookies => no "*")
+    serve_ui: bool = True  # false on AWS: CloudFront serves the page from S3 and only /v1/* reaches the app
 
     # Sessions / cache
     redis_url: str = ""
