@@ -218,7 +218,7 @@ resource "aws_ecs_service" "app" {
     ignore_changes = [task_definition, desired_count]
   }
 
-  depends_on = [aws_lb_listener.https, aws_iam_role_policy.execution_secrets, aws_rds_instance_state.main]
+  depends_on = [aws_lb_listener.https, aws_iam_role_policy.execution_secrets, terraform_data.rds_power]
 }
 
 # ----------------------------------------------------------------------------- autoscaling

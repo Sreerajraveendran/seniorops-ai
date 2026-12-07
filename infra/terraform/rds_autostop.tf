@@ -53,7 +53,7 @@ resource "aws_cloudwatch_event_rule" "rds_started" {
     detail        = { EventID = ["RDS-EVENT-0088"] } # "DB instance has been started"
   })
   # Created after the instance is stopped (pause); destroyed before it is started (resume).
-  depends_on = [aws_rds_instance_state.main]
+  depends_on = [terraform_data.rds_power]
 }
 
 resource "aws_cloudwatch_event_target" "stop_rds" {

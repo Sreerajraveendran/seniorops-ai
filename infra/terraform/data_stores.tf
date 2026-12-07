@@ -68,9 +68,37 @@ resource "aws_db_instance" "main" {
 
 # Stopped while paused: only storage bills (~$2.30/month). AWS restarts a stopped instance after 7 days;
 # rds_autostop.tf stops it again.
-resource "aws_rds_instance_state" "main" {
-  identifier = aws_db_instance.main.identifier
-  state      = var.paused ? "stopped" : "available"
+#
+# Why not aws_rds_instance_state: with provider 6.75 it failed both ways on resume (once waited without
+# calling StartDBInstance; once called it after the instance was already starting). This step runs the
+# AWS CLI only when `paused` changes, and ignores "already in that state" errors. Commands avoid shell
+# operators so they run the same in PowerShell/cmd (local) and bash (GitHub runners).
+resource "terraform_data" "rds_power" {
+  triggers_replace = [var.paused] # re-runs only when pausing or resuming (and on first create)
+
+  provisioner "local-exec" {
+    command    = "aws rds ${var.paused ? "stop" : "start"}-db-instance --region ${var.region} --db-instance-identifier ${aws_db_instance.main.identifier} --output text --query DBInstance.DBInstanceStatus"
+    on_failure = continue # e.g. InvalidDBInstanceState: already stopped/started
+  }
+  provisioner "local-exec" {
+    # Resuming waits until the database accepts connections; pausing just reports the status.
+    command = var.paused ? "aws rds describe-db-instances --region ${var.region} --db-instance-identifier ${aws_db_instance.main.identifier} --output text --query DBInstances[0].DBInstanceStatus" : "aws rds wait db-instance-available --region ${var.region} --db-instance-identifier ${aws_db_instance.main.identifier}"
+  }
+}
+
+# Drop the old resources from state only; destroying them would not change the database anyway.
+removed {
+  from = aws_rds_instance_state.main
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = terraform_data.rds_start
+  lifecycle {
+    destroy = false
+  }
 }
 
 # ----------------------------------------------------------------------------- Valkey (Redis-compatible cache)
