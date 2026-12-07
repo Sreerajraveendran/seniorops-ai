@@ -123,8 +123,13 @@ jobs:
             --cache-control "no-cache" --content-type "text/html; charset=utf-8"
           dist=$(aws cloudfront list-distributions \
                    --query "DistributionList.Items[?Comment=='$NAME'].Id | [0]" --output text)
-          aws cloudfront create-invalidation --distribution-id "$dist" --paths "/" "/index.html" \
-            --query 'Invalidation.Id' --output text
+          if [ -z "$dist" ] || [ "$dist" = "None" ]; then
+            # e.g. CD ran while Terraform was still creating CloudFront: nothing is cached yet anyway.
+            echo "::warning::CloudFront distribution '$NAME' not found; page uploaded, cache not cleared."
+          else
+            aws cloudfront create-invalidation --distribution-id "$dist" --paths "/" "/index.html" \
+              --query 'Invalidation.Id' --output text
+          fi
           echo "published=s3://$bucket/index.html (CloudFront $dist)" >> "$GITHUB_OUTPUT"
 
       - name: Deployment summary
