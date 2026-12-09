@@ -235,6 +235,26 @@ status, and agent turn outcomes. On AWS the ADOT sidecar ships them to Amazon Ma
 `observability/alerts.yml` SLO burn-rate rules run and alert by email. Logs are structured JSON in CloudWatch Logs
 (`/ecs/seniorops-<env>`). Locally: `docker compose --profile observability up`.
 
+### View in Grafana Cloud
+Amazon Managed Prometheus has no web UI and only accepts AWS-signed requests. Grafana Cloud can query it with a
+read-only IAM user that Terraform creates (`grafana_cloud_reader = true`, see `infra/terraform/grafana_cloud.tf`;
+it can only query this one workspace).
+
+1. Create the user's access key once (the secret is shown only once; never commit it or put it in `.env`):
+   ```bash
+   aws iam create-access-key --user-name seniorops-dev-grafana-reader
+   ```
+2. In Grafana Cloud: **Connections → Add new connection → Amazon Managed Service for Prometheus** (install it), then
+   **Add new data source**:
+   - Prometheus server URL: `terraform output -raw amp_query_url` (run in `infra/terraform`)
+   - Authentication: **SigV4**, provider **Access & secret key** (from step 1), default region `us-east-1`
+   - **Save & test**
+3. **Dashboards → New → Import**, upload `observability/grafana-dashboard-seniorops.json`, and pick that data source.
+
+Metrics arrive only while the app runs (nothing new while paused). To revoke access, delete the access key
+(`aws iam delete-access-key --user-name seniorops-dev-grafana-reader --access-key-id <id>`) or set
+`grafana_cloud_reader = false`.
+
 ## Project layout
 
 ```

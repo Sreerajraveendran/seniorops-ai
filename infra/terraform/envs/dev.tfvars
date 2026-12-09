@@ -1,7 +1,7 @@
 environment = "dev"
 
 # Pause mode: true = ~$5/month, nothing running, data kept. Change, commit, then `terraform apply`.
-paused   = false
+paused   = true
 region   = "us-east-1"
 vpc_cidr = "10.40.0.0/16"
 
@@ -35,4 +35,5 @@ db_backup_retention_days = 1
 db_storage_autoscaling   = false
 redis_replicas           = 0
 log_retention_days       = 30
-enable_grafana           = false # true needs IAM Identity Center enabled in the account
+enable_grafana           = false # Amazon Managed Grafana (paid, needs IAM Identity Center)
+grafana_cloud_reader     = true  # read-only IAM user so Grafana Cloud can query Managed Prometheus

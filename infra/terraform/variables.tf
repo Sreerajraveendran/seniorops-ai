@@ -204,6 +204,12 @@ variable "alert_email" {
   sensitive   = true
 }
 
+variable "grafana_cloud_reader" {
+  description = "Create a read-only IAM user so Grafana Cloud can query Managed Prometheus (grafana_cloud.tf)"
+  type        = bool
+  default     = false
+}
+
 variable "enable_grafana" {
   description = "Amazon Managed Grafana. Requires IAM Identity Center to be enabled in the account."
   type        = bool

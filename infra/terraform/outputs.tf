@@ -53,6 +53,16 @@ output "amp_workspace_id" {
   value = aws_prometheus_workspace.main.id
 }
 
+output "amp_query_url" {
+  description = "Prometheus server URL for the Grafana Cloud data source (Amazon Managed Service for Prometheus)"
+  value       = trimsuffix(aws_prometheus_workspace.main.prometheus_endpoint, "/")
+}
+
+output "grafana_reader_user" {
+  description = "Create its access key once: aws iam create-access-key --user-name <this>"
+  value       = var.grafana_cloud_reader ? aws_iam_user.grafana_reader[0].name : ""
+}
+
 output "grafana_url" {
   value = var.enable_grafana ? "https://${aws_grafana_workspace.main[0].endpoint}" : ""
 }
