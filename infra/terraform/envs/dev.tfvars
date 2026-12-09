@@ -1,7 +1,7 @@
 environment = "dev"
 
 # Pause mode: true = ~$5/month, nothing running, data kept. Change, commit, then `terraform apply`.
-paused   = true
+paused   = false
 region   = "us-east-1"
 vpc_cidr = "10.40.0.0/16"
 
