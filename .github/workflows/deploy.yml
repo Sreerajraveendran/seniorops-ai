@@ -86,16 +86,26 @@ jobs:
         run: |
           aws ecs update-service --cluster "$NAME" --service "$NAME" \
             --task-definition "${{ steps.td.outputs.arn }}" --query 'service.serviceName' --output text
-          # Fails if the deployment circuit breaker rolled back.
+          # services-stable can return while ECS still reports IN_PROGRESS, so wait for the rollout's final state
+          # (COMPLETED, or FAILED when the circuit breaker rolls back), up to ~15 minutes.
           aws ecs wait services-stable --cluster "$NAME" --services "$NAME"
-          state=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
-                    --query "services[0].deployments[?status=='PRIMARY'].rolloutState | [0]" --output text)
-          primary=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
-                    --query "services[0].deployments[?status=='PRIMARY'].taskDefinition | [0]" --output text)
+          for i in $(seq 1 90); do
+            state=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+                      --query "services[0].deployments[?status=='PRIMARY'].rolloutState | [0]" --output text)
+            primary=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+                      --query "services[0].deployments[?status=='PRIMARY'].taskDefinition | [0]" --output text)
+            [ "$state" = "IN_PROGRESS" ] && [ "$primary" = "${{ steps.td.outputs.arn }}" ] || break
+            sleep 10
+          done
           if [ "$state" != "COMPLETED" ] || [ "$primary" != "${{ steps.td.outputs.arn }}" ]; then
-            echo "::error::Deployment did not complete (state=$state, running=$primary); ECS rolled back."
+            if [ "$primary" != "${{ steps.td.outputs.arn }}" ]; then
+              echo "::error::ECS rolled back to $primary (circuit breaker). Check the task logs in /ecs/$NAME."
+            else
+              echo "::error::Deployment did not finish (state=$state)."
+            fi
             exit 1
           fi
+          echo "Deployment completed: $primary"
 
       - name: Smoke test
         if: steps.state.outputs.paused != 'true'
